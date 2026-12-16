@@ -2,6 +2,8 @@
 // (NVENC, Quick Sync, AMF, x264, x265) and writes length-prefixed packets to stdout.
 //
 //   parley-capture probe
+//   parley-capture wait                                      get everything ready, then read the "stream" options from stdin,
+//                                                            one line, separated by tabs
 //   parley-capture mux <out.mp4> <h264|hevc|av1> <w> <h>     packets on stdin -> MP4, no re-encoding (used for clips)
 //   parley-capture stream --monitor <HMONITOR> | --window <HWND>  --encoders a,b,c  --height 1080 --fps 60
 //                         --bitrate 12000 --preset latency|balanced|quality --cursor 1 [--gop 10]
@@ -14,15 +16,21 @@
 #include <windows.h>
 #include <avrt.h>
 #include <dwmapi.h>
+#include <dxgi.h>
 #include <fcntl.h>
 #include <io.h>
+#include <roapi.h>
 #include <timeapi.h>
+#include <windows.graphics.capture.h>
+#include <windows.graphics.capture.interop.h>
+#include <winstring.h>
 
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -145,6 +153,8 @@ static AVCodecContext *openEncoder(const std::string &name, int w, int h, int fp
     const char *p[] = {"veryfast", "faster", "medium"};
     set("preset", p[q]); set("async_depth", "1"); set("forced_idr", "1"); set("low_delay_brc", "1"); set("scenario", "displayremoting"); set("look_ahead", "0");
   } else if (name == "libx264") {
+    // Half of the processor at most. The rest is for your game and your voice.
+    c->thread_count = std::clamp((int)std::thread::hardware_concurrency() / 2, 1, 12);
     const char *p[] = {"ultrafast", "superfast", "veryfast"};
     set("preset", p[q]); set("tune", "zerolatency"); set("forced-idr", "1"); set("profile", q ? "high" : "main");
   } else if (name == "libx265") {
@@ -275,14 +285,6 @@ static int probe() {
 
 // ---------------------------------------------------------------- stream
 
-struct Shared {
-  std::mutex mx;
-  std::condition_variable cv;
-  AVFrame *latest = nullptr;
-  uint64_t seq = 0;
-  bool ended = false;
-  int endErr = 0;
-};
 static std::atomic<bool> g_key{true};
 static std::atomic<int> g_kbps{0};
 
@@ -301,6 +303,139 @@ static void sourceSize(const Opts &o, int &w, int &h) {
   if (w <= 0 || h <= 0) { w = 1920; h = 1080; }
 }
 
+static bool isSoftware(const std::string &name) { return name.rfind("libx", 0) == 0; }
+
+/// Leaves out encoders whose graphics card is not in this PC. Trying them for real means opening the screen capture over
+/// and over, which takes many seconds on a slow PC.
+static bool hardwareHere(const std::string &name) {
+  const wchar_t *dll = has(name, "nvenc") ? L"nvEncodeAPI64.dll" : has(name, "amf") ? L"amfrt64.dll" : nullptr;
+  if (dll) {
+    HMODULE m = LoadLibraryExW(dll, nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (m) FreeLibrary(m);
+    return m != nullptr;
+  }
+  if (has(name, "qsv")) {
+    IDXGIFactory1 *f = nullptr;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void **)&f))) return true;
+    bool intel = false;
+    IDXGIAdapter1 *a = nullptr;
+    for (UINT i = 0; f->EnumAdapters1(i, &a) == S_OK; i++) {
+      DXGI_ADAPTER_DESC1 d{};
+      if (SUCCEEDED(a->GetDesc1(&d)) && d.VendorId == 0x8086) intel = true;
+      a->Release();
+    }
+    f->Release();
+    return intel;
+  }
+  return true;
+}
+
+/// The screen being captured. Its thread always keeps just the newest picture.
+struct Capture {
+  Graph graph;
+  bool gfx = true;  // Windows Graphics Capture, else desktop duplication
+  std::mutex mx;
+  std::condition_variable cv;
+  AVFrame *latest = nullptr;
+  uint64_t seq = 0;
+  bool ended = false, done = false;
+  int endErr = 0;
+  std::atomic<bool> stop{false};
+
+  static void run(std::shared_ptr<Capture> c) {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    DWORD task = 0;
+    AvSetMmThreadCharacteristicsW(L"Capture", &task);
+    int slow = 0, r = 0;
+    while (!c->stop) {
+      AVFrame *f = av_frame_alloc();
+      r = av_buffersink_get_frame(c->graph.sink, f);
+      if (r < 0) av_frame_free(&f);
+      if (r == AVERROR(EAGAIN)) continue;
+      // A PC under full load can miss the one second FFmpeg waits for. That is a hiccup, not the end of the stream.
+      if (r == AVERROR(ETIMEDOUT) && ++slow < 10) continue;
+      if (r < 0) break;
+      slow = 0;
+      std::lock_guard<std::mutex> l(c->mx);
+      int64_t age = c->gfx ? std::max<int64_t>(0, (qpc100ns() - f->pts) / 10) : 0;
+      f->pkt_dts = av_gettime() - age;  // wall clock of capture
+      if (c->latest) av_frame_free(&c->latest);
+      c->latest = f;
+      c->seq++;
+      c->cv.notify_all();
+    }
+    std::lock_guard<std::mutex> l(c->mx);
+    c->ended = c->done = true;
+    c->endErr = r;
+    c->cv.notify_all();
+  }
+  /// Waits for the thread. Should it hang inside Windows, its memory is left alone rather than pulled away under it.
+  void close() {
+    stop = true;
+    std::unique_lock<std::mutex> l(mx);
+    if (latest) av_frame_free(&latest);
+    if (!cv.wait_for(l, std::chrono::milliseconds(2500), [&] { return done; })) return;
+    if (latest) av_frame_free(&latest);
+    l.unlock();
+    graph.close();
+  }
+};
+
+struct Session {
+  std::shared_ptr<Capture> cap;
+  AVCodecContext *enc = nullptr;
+  std::string used, path;
+  AVPixelFormat fmt = AV_PIX_FMT_NONE;
+  size_t source = 0;
+  int fps = 0;
+};
+
+/// Finds the first encoder and capture method that work together.
+static bool openSession(Session &s, const Opts &o, const std::vector<std::string> &names, const std::vector<std::string> &sources, std::vector<bool> &bad, std::string &errors) {
+  for (const auto &name : names) {
+    struct Try { std::string tail; const char *label; };
+    std::vector<Try> tries;
+    if (has(name, "nvenc")) tries.push_back({"", "gpu"});
+    if (has(name, "amf")) tries.push_back({",scale_d3d11=format=nv12", "gpu"});
+    if (has(name, "qsv")) tries.push_back({",scale_d3d11=format=nv12,hwmap=derive_device=qsv,format=qsv", "gpu"});
+    const std::string sw = name == "libx265" ? ",format=nv12,scale,format=yuv420p" : ",format=nv12";
+    tries.push_back({",scale_d3d11=format=nv12,hwdownload" + sw, "copy"});
+    tries.push_back({",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=" + std::string(name == "libx265" ? "yuv420p" : "nv12"), "cpu"});
+    bool hopeless = false;
+    for (size_t i = 0; i < sources.size() && !hopeless; i++) {
+      if (bad[i]) continue;
+      bool captured = false;
+      for (const auto &t : tries) {
+        std::string err;
+        auto cap = std::make_shared<Capture>();
+        if (!cap->graph.open(sources[i] + t.tail, err)) { errors += name + "/" + t.label + " capture: " + err + "; "; continue; }
+        captured = true;
+        AVFilterContext *k = cap->graph.sink;
+        s.fmt = (AVPixelFormat)av_buffersink_get_format(k);
+        s.enc = openEncoder(name, av_buffersink_get_w(k), av_buffersink_get_h(k), s.fps, o.bitrate, o.preset, o.gop, s.fmt, av_buffersink_get_hw_frames_ctx(k), err);
+        if (s.enc) {
+          s.cap = cap; s.used = name; s.source = i;
+          s.path = std::string(t.label) + (i ? "+dda" : "");
+          cap->gfx = i == 0;
+          return true;
+        }
+        errors += name + "/" + t.label + ": " + err + "; ";
+        cap->graph.close();
+        // It refuses plain pictures from memory too, so no other way of capturing will change its mind.
+        if (strcmp(t.label, "gpu")) { hopeless = true; break; }
+      }
+      if (!captured) bad[i] = true;
+    }
+  }
+  return false;
+}
+
+static void fatal(const std::string &message, const std::string &detail) {
+  emitJson(2, "{\"fatal\":true,\"message\":\"" + jsonEsc(message) + "\",\"detail\":\"" + jsonEsc(detail).substr(0, 1500) + "\"}");
+}
+
+enum class End { Closed, NoPicture, CaptureLost, EncoderLost };
+
 static int stream(const Opts &o) {
   boostGpuPriority();
   timeBeginPeriod(1);
@@ -315,51 +450,18 @@ static int stream(const Opts &o) {
            o.cursor, W, H, k < 0.999 ? "bicubic" : "point");
   char dda[256];
   snprintf(dda, sizeof dda, "ddagrab=output_idx=%d:draw_mouse=%d:framerate=%d:dup_frames=0,scale_d3d11=width=%d:height=%d", o.monitorIdx, o.cursor, o.fps, W, H);
+  std::vector<std::string> sources = {src};
+  if (!o.window) sources.push_back(dda);
 
   std::vector<std::string> names;
+  std::string errors;
   for (size_t p = 0; p < o.encoders.size();) {
     size_t e = o.encoders.find(',', p);
     if (e == std::string::npos) e = o.encoders.size();
-    names.push_back(o.encoders.substr(p, e - p));
+    std::string n = o.encoders.substr(p, e - p);
+    if (hardwareHere(n)) names.push_back(n); else errors += n + ": not in this PC; ";
     p = e + 1;
   }
-
-  Graph graph;
-  AVCodecContext *enc = nullptr;
-  std::string used, path, errors;
-  AVPixelFormat encFmt = AV_PIX_FMT_NONE;
-  std::vector<std::string> sources = {src};
-  if (!o.window) sources.push_back(dda);
-  for (const auto &name : names) {
-    struct Try { std::string tail; const char *label; };
-    std::vector<Try> tries;
-    if (has(name, "nvenc")) tries.push_back({"", "gpu"});
-    if (has(name, "amf")) tries.push_back({",scale_d3d11=format=nv12", "gpu"});
-    if (has(name, "qsv")) tries.push_back({",scale_d3d11=format=nv12,hwmap=derive_device=qsv,format=qsv", "gpu"});
-    const std::string sw = name == "libx265" ? ",format=nv12,scale,format=yuv420p" : ",format=nv12";
-    tries.push_back({",scale_d3d11=format=nv12,hwdownload" + sw, "copy"});
-    tries.push_back({",hwdownload,format=bgra,scale=out_color_matrix=bt709:out_range=tv,format=" + std::string(name == "libx265" ? "yuv420p" : "nv12"), "cpu"});
-    for (const auto &s : sources) {
-      for (const auto &t : tries) {
-        std::string err;
-        if (!graph.open(s + t.tail, err)) { errors += name + "/" + t.label + " capture: " + err + "; "; continue; }
-        encFmt = (AVPixelFormat)av_buffersink_get_format(graph.sink);
-        enc = openEncoder(name, av_buffersink_get_w(graph.sink), av_buffersink_get_h(graph.sink), o.fps, o.bitrate, o.preset, o.gop, encFmt,
-                          av_buffersink_get_hw_frames_ctx(graph.sink), err);
-        if (enc) { used = name; path = t.label; if (&s != &sources[0]) path += "+dda"; break; }
-        errors += name + "/" + t.label + ": " + err + "; ";
-        graph.close();
-      }
-      if (enc) break;
-    }
-    if (enc) break;
-  }
-  if (!enc) {
-    emitJson(2, "{\"fatal\":true,\"message\":\"" + jsonEsc(errors).substr(0, 1500) + "\"}");
-    return 2;
-  }
-  W = enc->width; H = enc->height;
-  bool d3dPts = path.find("dda") == std::string::npos;
 
   std::thread([] {
     char line[64];
@@ -371,113 +473,154 @@ static int stream(const Opts &o) {
     ExitProcess(0);
   }).detach();
 
-  Shared sh2;
-  std::thread([&] {
-    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    DWORD task = 0;
-    AvSetMmThreadCharacteristicsW(L"Capture", &task);
-    for (;;) {
-      AVFrame *f = av_frame_alloc();
-      int r = av_buffersink_get_frame(graph.sink, f);
-      if (r == AVERROR(EAGAIN)) { av_frame_free(&f); continue; }
-      std::lock_guard<std::mutex> l(sh2.mx);
-      if (r < 0) { av_frame_free(&f); sh2.ended = true; sh2.endErr = r; sh2.cv.notify_all(); return; }
-      f->opaque = (void *)(intptr_t)(d3dPts ? std::max<int64_t>(0, (qpc100ns() - f->pts) / 10) : 0);  // age in microseconds
-      f->pkt_dts = av_gettime() - (int64_t)(intptr_t)f->opaque;                                       // wall clock of capture
-      if (sh2.latest) av_frame_free(&sh2.latest);
-      sh2.latest = f;
-      sh2.seq++;
-      sh2.cv.notify_all();
-    }
-  }).detach();
-
-  DWORD task = 0;
-  AvSetMmThreadCharacteristicsW(L"Games", &task);
   AVPacket *pkt = av_packet_alloc();
-  AVFrame *cur = nullptr;
-  uint64_t seen = 0;
-  int64_t start = av_gettime_relative(), nextDue = start, lastEnc = 0, lastPts = -1;
-  const int64_t interval = 1000000 / o.fps;
-  int idle = 0, kbps = o.bitrate, failures = 0;
-  bool infoSent = false;
+  std::vector<bool> bad(sources.size(), false);
+  Session s;
+  s.fps = o.fps;
+  int kbps = o.bitrate, restarts = 0;
+  bool wasLive = false;
 
   for (;;) {
-    bool fresh = false;
-    {
-      std::unique_lock<std::mutex> l(sh2.mx);
-      sh2.cv.wait_for(l, std::chrono::milliseconds(15), [&] { return sh2.seq != seen || sh2.ended; });
-      if (sh2.ended) {
-        emitJson(2, std::string("{\"fatal\":true,\"message\":\"") + (sh2.endErr == AVERROR_EOF ? "The shared window was closed." : jsonEsc(averr(sh2.endErr))) + "\"}");
-        return 0;
-      }
-      if (sh2.seq != seen) {
-        int64_t now = av_gettime_relative();
-        if (now < nextDue - interval / 8) {
-          // Faster source than the chosen frame rate: wait for the slot, then take the newest frame.
-          int64_t wait = nextDue - now;
-          l.unlock();
-          av_usleep((unsigned)std::min<int64_t>(wait, interval));
-          l.lock();
+    if (!openSession(s, o, names, sources, bad, errors)) {
+      // Right after a display change nothing opens for a moment.
+      if (wasLive && ++restarts <= 8) { std::fill(bad.begin(), bad.end(), false); av_usleep(500000); continue; }
+      bool captureFailed = std::all_of(bad.begin(), bad.end(), [](bool b) { return b; });
+      fatal(captureFailed ? (o.window ? "Windows does not allow capturing that window. Try sharing the whole screen." : "Windows would not let Parley capture that screen.") : "No video encoder works on this PC.", errors);
+      return 2;
+    }
+    const bool soft = isSoftware(s.used);
+    // On the processor the stream shares its cores with your voice, so it does not push ahead quite as hard.
+    SetPriorityClass(GetCurrentProcess(), soft ? ABOVE_NORMAL_PRIORITY_CLASS : HIGH_PRIORITY_CLASS);
+    DWORD task = 0;
+    HANDLE mm = soft ? nullptr : AvSetMmThreadCharacteristicsW(L"Games", &task);
+    W = s.enc->width; H = s.enc->height;
+    if (kbps != o.bitrate) g_kbps = kbps;
+    g_key = true;
+    std::thread(Capture::run, s.cap).detach();
+
+    AVFrame *cur = nullptr;
+    uint64_t seen = 0;
+    int64_t start = av_gettime_relative(), nextDue = start, lastEnc = 0, lastPts = -1, interval = 1000000 / s.fps;
+    int idle = 0, failures = 0, late = 0, timed = 0;
+    bool infoSent = false;
+    End end = End::Closed;
+    std::string why;
+
+    auto reopen = [&](int fps, int rate) {
+      std::string err;
+      AVBufferRef *hw = s.enc->hw_frames_ctx ? av_buffer_ref(s.enc->hw_frames_ctx) : nullptr;
+      AVCodecContext *n = openEncoder(s.used, W, H, fps, rate, o.preset, o.gop, s.fmt, hw, err);
+      av_buffer_unref(&hw);
+      if (!n) return false;
+      avcodec_free_context(&s.enc);
+      s.enc = n;
+      return true;
+    };
+
+    for (;;) {
+      bool fresh = false;
+      {
+        std::unique_lock<std::mutex> l(s.cap->mx);
+        s.cap->cv.wait_for(l, std::chrono::milliseconds(15), [&] { return s.cap->seq != seen || s.cap->ended; });
+        if (s.cap->ended) {
+          end = s.cap->endErr == AVERROR_EOF ? End::Closed : End::CaptureLost;
+          why = averr(s.cap->endErr);
+          break;
         }
-        seen = sh2.seq;
-        if (cur) av_frame_free(&cur);
-        cur = av_frame_clone(sh2.latest);
-        fresh = true;
+        if (s.cap->seq != seen) {
+          int64_t now = av_gettime_relative();
+          if (now < nextDue - interval / 8) {
+            // Faster source than the chosen frame rate: wait for the slot, then take the newest frame.
+            int64_t wait = nextDue - now;
+            l.unlock();
+            av_usleep((unsigned)std::min<int64_t>(wait, interval));
+            l.lock();
+          }
+          seen = s.cap->seq;
+          if (cur) av_frame_free(&cur);
+          cur = av_frame_clone(s.cap->latest);
+          fresh = true;
+        }
       }
-    }
-    if (!cur) continue;
-    int64_t now = av_gettime_relative();
-    bool key = g_key.load();
-    if (fresh) idle = 0;
-    else {
-      // Static picture: send a few extra passes so text sharpens up, then go silent until something moves.
-      if (!key && (idle >= 12 || now - lastEnc < 60000)) continue;
-      idle++;
-    }
-    nextDue = std::max(nextDue + interval, now - interval / 2);
-    if (int want = g_kbps.exchange(0); want && want != kbps) {
-      kbps = want;
-      setRate(enc, used, kbps, o.fps);
-      if (has(used, "amf") || has(used, "x265")) {
-        std::string err;
-        AVBufferRef *hw = enc->hw_frames_ctx ? av_buffer_ref(enc->hw_frames_ctx) : nullptr;
-        if (AVCodecContext *n = openEncoder(used, W, H, o.fps, kbps, o.preset, o.gop, encFmt, hw, err)) {
-          avcodec_free_context(&enc);
-          enc = n;
+      if (!cur) {
+        if (av_gettime_relative() - start > 5000000) { end = End::NoPicture; break; }
+        continue;
+      }
+      int64_t now = av_gettime_relative();
+      bool key = g_key.load();
+      if (fresh) idle = 0;
+      else {
+        // Static picture: send a few extra passes so text sharpens up, then go silent until something moves.
+        if (!key && (idle >= 12 || now - lastEnc < 60000)) continue;
+        idle++;
+      }
+      nextDue = std::max(nextDue + interval, now - interval / 2);
+      if (int want = g_kbps.exchange(0); want && want != kbps) {
+        kbps = want;
+        setRate(s.enc, s.used, kbps, s.fps);
+        if ((has(s.used, "amf") || has(s.used, "x265")) && reopen(s.fps, kbps)) key = true;
+      }
+      // Three seconds in which encoding took nearly all the time there was: fewer frames, but a stream that flows.
+      if (late > 2 * s.fps && s.fps > 20) {
+        int fps = s.fps > 60 ? 60 : s.fps > 30 ? 30 : 20;
+        if (reopen(fps, kbps)) {
+          emitJson(2, "{\"fatal\":false,\"message\":\"encoding is too slow, going from " + std::to_string(s.fps) + " to " + std::to_string(fps) + " fps\"}");
+          s.fps = fps;
+          interval = 1000000 / fps;
           key = true;
+          infoSent = false;
         }
-        av_buffer_unref(&hw);
+        late = timed = 0;
+      } else if (timed >= 3 * s.fps) late = timed = 0;
+      g_key = false;
+      int64_t capUs = fresh ? cur->pkt_dts : av_gettime();
+      cur->pts = std::max(lastPts + 1, now - start);
+      lastPts = cur->pts;
+      cur->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
+      if (key) cur->flags |= AV_FRAME_FLAG_KEY; else cur->flags &= ~AV_FRAME_FLAG_KEY;
+      int64_t t0 = av_gettime_relative();
+      int r = avcodec_send_frame(s.enc, cur);
+      if (r < 0 && r != AVERROR(EAGAIN)) {
+        if (++failures > 30) { end = End::EncoderLost; why = takeLog() + " " + averr(r); break; }
+        g_key = true;
+        continue;
+      }
+      failures = 0;
+      while (avcodec_receive_packet(s.enc, pkt) >= 0) {
+        uint32_t encUs = (uint32_t)(av_gettime_relative() - t0);
+        bool isKey = pkt->flags & AV_PKT_FLAG_KEY;
+        if (!infoSent) {
+          const uint8_t *d = pkt->data; size_t n = (size_t)pkt->size;
+          char b[512];
+          snprintf(b, sizeof b, "{\"encoder\":\"%s\",\"path\":\"%s\",\"codec\":\"%s\",\"width\":%d,\"height\":%d,\"fps\":%d,\"sourceWidth\":%d,\"sourceHeight\":%d,\"kbps\":%d}",
+                   s.used.c_str(), s.path.c_str(), codecString(s.used, d, n).c_str(), W, H, s.fps, sw, sh, kbps);
+          emitJson(0, b);
+          infoSent = wasLive = true;
+        }
+        emit(1, isKey ? 1 : 0, capUs, encUs, pkt->data, (uint32_t)pkt->size);
+        av_packet_unref(pkt);
+      }
+      lastEnc = av_gettime_relative();
+      if (soft) {
+        timed++;
+        late += lastEnc - t0 > interval * 8 / 10;
       }
     }
-    g_key = false;
-    int64_t capUs = fresh ? cur->pkt_dts : av_gettime();
-    cur->pts = std::max(lastPts + 1, now - start);
-    lastPts = cur->pts;
-    cur->pict_type = key ? AV_PICTURE_TYPE_I : AV_PICTURE_TYPE_NONE;
-    if (key) cur->flags |= AV_FRAME_FLAG_KEY; else cur->flags &= ~AV_FRAME_FLAG_KEY;
-    int64_t t0 = av_gettime_relative();
-    int r = avcodec_send_frame(enc, cur);
-    if (r < 0 && r != AVERROR(EAGAIN)) {
-      if (++failures > 30) { emitJson(2, "{\"fatal\":true,\"message\":\"Encoder stopped: " + jsonEsc(takeLog() + " " + averr(r)) + "\"}"); return 3; }
-      g_key = true;
-      continue;
-    }
-    failures = 0;
-    while (avcodec_receive_packet(enc, pkt) >= 0) {
-      uint32_t encUs = (uint32_t)(av_gettime_relative() - t0);
-      bool isKey = pkt->flags & AV_PKT_FLAG_KEY;
-      if (!infoSent) {
-        const uint8_t *d = pkt->data; size_t n = (size_t)pkt->size;
-        char b[512];
-        snprintf(b, sizeof b, "{\"encoder\":\"%s\",\"path\":\"%s\",\"codec\":\"%s\",\"width\":%d,\"height\":%d,\"fps\":%d,\"sourceWidth\":%d,\"sourceHeight\":%d,\"kbps\":%d}",
-                 used.c_str(), path.c_str(), codecString(used, d, n).c_str(), W, H, o.fps, sw, sh, kbps);
-        emitJson(0, b);
-        infoSent = true;
-      }
-      emit(1, isKey ? 1 : 0, capUs, encUs, pkt->data, (uint32_t)pkt->size);
-      av_packet_unref(pkt);
-    }
-    lastEnc = av_gettime_relative();
+
+    if (cur) av_frame_free(&cur);
+    const bool longRun = av_gettime_relative() - start > 30000000;
+    avcodec_free_context(&s.enc);
+    s.cap->close();
+    s.cap.reset();
+    if (mm) AvRevertMmThreadCharacteristics(mm);
+    if (end == End::Closed) { fatal("The shared window was closed.", ""); return 0; }
+    errors = s.used + "/" + s.path + ": " + (end == End::NoPicture ? "no picture in 5 seconds" : why) + "; ";
+    emitJson(2, "{\"fatal\":false,\"message\":\"starting over: " + jsonEsc(errors) + "\"}");
+    if (longRun) restarts = 0;
+    if (++restarts > 8) { fatal("The screen capture keeps stopping. Try another encoder in the share window.", errors); return 3; }
+    if (end == End::NoPicture) bad[s.source] = true;
+    if (end == End::EncoderLost && names.size() > 1) names.erase(std::remove(names.begin(), names.end(), s.used), names.end());
+    if (end == End::CaptureLost) av_usleep(200000);
   }
 }
 
@@ -540,6 +683,21 @@ static int mux(const char *out, const std::string &codec, int w, int h) {
   return 0;
 }
 
+/// The first capture of a process takes Windows almost two seconds, the next ones next to nothing. So this is done while
+/// the user is still choosing what to share.
+static void warmUp() {
+  using Item = ABI::Windows::Graphics::Capture::IGraphicsCaptureItem;
+  if (FAILED(RoInitialize(RO_INIT_MULTITHREADED))) return;
+  const wchar_t name[] = L"Windows.Graphics.Capture.GraphicsCaptureItem";
+  HSTRING s = nullptr;
+  IGraphicsCaptureItemInterop *f = nullptr;
+  Item *item = nullptr;
+  if (SUCCEEDED(WindowsCreateString(name, (UINT32)wcslen(name), &s)) && SUCCEEDED(RoGetActivationFactory(s, __uuidof(IGraphicsCaptureItemInterop), (void **)&f)))
+    f->CreateForMonitor(MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY), __uuidof(Item), (void **)&item);
+  // Kept until the process ends: letting go of it would undo the work.
+  WindowsDeleteString(s);
+}
+
 int main(int argc, char **argv) {
   _setmode(_fileno(stdout), _O_BINARY);
   g_stdout = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -549,10 +707,24 @@ int main(int argc, char **argv) {
   std::string mode = argc > 1 ? argv[1] : "";
   if (mode == "probe") return probe();
   if (mode == "mux" && argc == 6) return mux(argv[2], argv[3], atoi(argv[4]), atoi(argv[5]));
-  if (mode != "stream") { fputs("usage: parley-capture probe | stream ...\n", stderr); return 1; }
+  std::vector<std::string> args(argv + std::min(argc, 2), argv + argc);
+  if (mode == "wait") {
+    std::thread warm(warmUp);
+    std::string line;
+    for (int ch; (ch = fgetc(stdin)) != '\n';) {
+      if (ch == EOF) ExitProcess(0);
+      line += (char)ch;
+    }
+    for (size_t p = 0; p < line.size();) {
+      size_t e = std::min(line.find('\t', p), line.size());
+      args.push_back(line.substr(p, e - p));
+      p = e + 1;
+    }
+    warm.join();
+  } else if (mode != "stream") { fputs("usage: parley-capture probe | stream ...\n", stderr); return 1; }
   Opts o;
-  for (int i = 2; i + 1 < argc; i += 2) {
-    std::string a = argv[i], v = argv[i + 1];
+  for (size_t i = 0; i + 1 < args.size(); i += 2) {
+    const std::string &a = args[i], &v = args[i + 1];
     if (a == "--monitor") o.monitor = strtoull(v.c_str(), nullptr, 10);
     else if (a == "--monitor-idx") o.monitorIdx = atoi(v.c_str());
     else if (a == "--window") o.window = strtoull(v.c_str(), nullptr, 10);
