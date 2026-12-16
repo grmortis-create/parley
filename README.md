@@ -10,6 +10,7 @@ Voice rooms, screen sharing and chat for you and your friends. No server, no acc
 
 ## What is in it
 - Voice with noise gate, echo cancellation and a choice of noise removal: DeepFilterNet, RNNoise, GTCRN, Speex or NVIDIA RTX
+- **Learn my noises**: record your vape, keyboard or desk once, and Parley picks and trains the filters that remove them while your voice stays
 - Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265
 - Chat with GIFs, reactions, replies, polls, files, voice messages and stickers, plus a soundboard
 - Themes, push to talk, global shortcuts, in-game overlay
