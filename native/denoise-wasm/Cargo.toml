@@ -1,0 +1,28 @@
+# DeepFilterNet 3 (MIT/Apache-2.0, Hendrik Schröter) as a bare WebAssembly module for an AudioWorklet.
+# Build:  cargo build --release --target wasm32-unknown-unknown
+[package]
+name = "parley-dfn"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", default-features = false, features = ["tract"] }
+ndarray = "0.15"
+getrandom = { version = "0.2", features = ["custom"] }
+# DeepFilterNet needs the tract release it was written for.
+tract-core = "=0.21.4"
+tract-onnx = "=0.21.4"
+tract-pulse = "=0.21.4"
+tract-hir = "=0.21.4"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]
