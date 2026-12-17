@@ -9,8 +9,8 @@ Voice rooms, screen sharing and chat for you and your friends. No server, no acc
 3. Parley looks for new versions by itself and shows an **Update** button at the top when there is one.
 
 ## What is in it
-- Voice with noise gate, echo cancellation and a choice of noise removal: DeepFilterNet, RNNoise, GTCRN, Speex or NVIDIA RTX
-- **Learn my noises**: record your vape, keyboard or desk once, and Parley picks and trains the filters that remove them while your voice stays
+- A microphone that stays clean: Parley's own voice filter, trained against vaping, breathing, keyboards, mice and desk sounds, for about 1 % of one processor core. Plus noise gate and echo cancellation; DeepFilterNet, RNNoise, GTCRN, Speex and NVIDIA RTX are there too
+- **It can learn your noises**, if you want: record them once, press "That was noise", or let it keep learning. Off by default, and nothing leaves your PC
 - **Use Parley's clean microphone in Discord, OBS and games**: one switch, and Parley sets up the virtual cable if you have none
 - Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265
 - Drag people between voice rooms, and right-click the microphone or headphones for volume, live level and filters
