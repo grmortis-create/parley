@@ -12,9 +12,12 @@ Voice rooms, screen sharing and chat for you and your friends. No server, no acc
 - A microphone that stays clean: Parley's own voice filter, trained against vaping, breathing, keyboards, mice and desk sounds, for about 1 % of one processor core. Plus noise gate and echo cancellation; DeepFilterNet, RNNoise, GTCRN, Speex and NVIDIA RTX are there too
 - **It can learn your noises**, if you want: record them once, press "That was noise", or let it keep learning. Off by default, and nothing leaves your PC
 - **Use Parley's clean microphone in Discord, OBS and games**: one switch, and Parley sets up the virtual cable if you have none
-- Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265
+- Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265; change quality and fps while you share
+- **Watch together**: paste a YouTube, Vimeo, Twitch clip or video link in a voice room and everyone sees the same moment, with a shared list and vote to skip
+- **Roles** made simple: Moderator or Admin in one click, colours, an emoji next to names, own groups in the member list, hidden and read-only channels
+- Short invite links that expire when you want, and **bring your Discord server's** channels and roles from a template link
 - Drag people between voice rooms, and right-click the microphone or headphones for volume, live level and filters
-- Chat with GIFs, reactions, replies, polls, files, voice messages and stickers, plus a soundboard
+- Chat with GIFs, reactions, replies, polls, files, voice messages and stickers, forwarding and saved messages, plus a soundboard
 - Themes, push to talk, global shortcuts, in-game overlay
 
 ## Licences
