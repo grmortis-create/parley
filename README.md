@@ -19,10 +19,10 @@ Voice rooms, screen sharing and chat for you and your friends. No server, no acc
 - Drag people between voice rooms, and right-click the microphone or headphones for volume, live level and filters
 - Chat with GIFs, reactions, replies, threads, polls, files, voice messages and stickers, forwarding, saved messages and reminders, plus a soundboard
 - **Groups** for a few friends, **events** with reminders, rooms that open for each person who joins and vanish when empty, whisper, priority speakers and an AFK room
-- **For streamers**: your Twitch stream big inside a channel with Twitch chat and your space's chat as one, viewers counted on Twitch and in Parley, a watch party voice room, and Twitch subs, gift subs, Bits, VIP and mods turned into roles
+- **For streamers**: your Twitch, YouTube or Kick stream big inside a channel with its chat and your space's chat as one, YouTube premieres that play for everyone at the same moment with the video's comments, viewers counted on Twitch and in Parley, a watch party voice room, and Twitch subs, gift subs, Bits, VIP and mods turned into roles
 - **Hot Seat**: viewers line up (free, as subs, or first in line with gift subs, Bits or channel points) to join the streamer's voice room for a few minutes, muted until the streamer lets them talk
-- **Live now**: see who from your spaces is streaming on Twitch, YouTube or Kick, with title, viewers and time live, and watch right in Parley
-- **Stories** for your friends and spaces that disappear after a day
+- **Live now**: see who from your spaces is streaming on Twitch, YouTube or Kick in a grid like Twitch, with title, category, viewers and time live, and watch right in Parley. YouTube videos open in Parley with likes and comments
+- **Stories** for your friends and spaces that disappear after a day, with link stickers to your stream or a video
 - **Hide my IP**: calls and shares go only through the encrypted relay
 - Themes, push to talk, global shortcuts, in-game overlay
 
