@@ -17,7 +17,8 @@ Voice rooms, screen sharing and chat for you and your friends. No server, no acc
 - **Roles** made simple: Moderator or Admin in one click, colours, an emoji next to names, own groups in the member list, hidden and read-only channels
 - Short invite links that expire when you want, and **bring your Discord server's** channels and roles from a template link
 - Drag people between voice rooms, and right-click the microphone or headphones for volume, live level and filters
-- Chat with GIFs, reactions, replies, polls, files, voice messages and stickers, forwarding and saved messages, plus a soundboard
+- Chat with GIFs, reactions, replies, threads, polls, files, voice messages and stickers, forwarding, saved messages and reminders, plus a soundboard
+- **Groups** for a few friends, **events** with reminders, rooms that open for each person who joins and vanish when empty, whisper, priority speakers and an AFK room
 - Themes, push to talk, global shortcuts, in-game overlay
 
 ## Licences
