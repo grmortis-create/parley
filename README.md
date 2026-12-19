@@ -1,17 +1,19 @@
-# Parley
+# GuildSpeak
 
-Voice rooms, screen sharing and chat for you and your friends. No server, no account, no subscription: the PCs talk to each other directly.
+*Called Parley before version 1.12. Installed copies update to the new name by themselves, with the same history, friends and settings.*
 
-**[Download for Windows 10 and 11](https://github.com/grmortis-create/parley/releases/latest/download/Parley-setup.exe)** (about 50 MB, no admin rights needed)
+Voice rooms, screen sharing and chat for you and your friends. No account, no subscription: the PCs talk to each other directly.
+
+**[Download for Windows 10 and 11](https://github.com/grmortis-create/parley/releases/latest/download/GuildSpeak-setup.exe)** (about 50 MB, no admin rights needed)
 
 1. Run the file. Windows may say "Windows protected your PC", because it has no paid certificate. Choose **More info**, then **Run anyway**.
-2. Pick a name and press **Copy my code**. Send the code to your friend, or paste theirs.
-3. Parley looks for new versions by itself and shows an **Update** button at the top when there is one.
+2. Pick a name (and a pet picture if you like) and press **Copy my code**. Send the code to your friend, or paste theirs.
+3. GuildSpeak looks for new versions by itself and shows an **Update** button at the top when there is one.
 
 ## What is in it
-- A microphone that stays clean: Parley's own voice filter, trained against vaping, breathing, keyboards, mice and desk sounds, for about 1 % of one processor core. Plus noise gate and echo cancellation; DeepFilterNet, RNNoise, GTCRN, Speex and NVIDIA RTX are there too
+- A microphone that stays clean: GuildSpeak's own voice filter, trained against vaping, breathing, keyboards, mice and desk sounds, for about 1 % of one processor core. Plus noise gate and echo cancellation; DeepFilterNet, RNNoise, GTCRN, Speex and NVIDIA RTX are there too
 - **It can learn your noises**, if you want: record them once, press "That was noise", or let it keep learning. Off by default, and nothing leaves your PC
-- **Use Parley's clean microphone in Discord, OBS and games**: one switch, and Parley sets up the virtual cable if you have none
+- **Use GuildSpeak's clean microphone in Discord, OBS and games**: one switch, and GuildSpeak sets up the virtual cable if you have none
 - Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265; change quality and fps while you share
 - **Watch together**: paste a YouTube, Vimeo, Twitch clip or video link in a voice room and everyone sees the same moment, with a shared list and vote to skip
 - **Roles** made simple: Moderator or Admin in one click, colours, an emoji next to names, own groups in the member list, hidden and read-only channels
@@ -19,11 +21,14 @@ Voice rooms, screen sharing and chat for you and your friends. No server, no acc
 - Drag people between voice rooms, and right-click the microphone or headphones for volume, live level and filters
 - Chat with GIFs, reactions, replies, threads, polls, files, voice messages and stickers, forwarding, saved messages and reminders, plus a soundboard
 - **Groups** for a few friends, **events** with reminders, rooms that open for each person who joins and vanish when empty, whisper, priority speakers and an AFK room
-- **For streamers and communities**: up to 20 Twitch, YouTube and Kick streams per space in your order, switch between whoever is live; the stream big inside a channel with its chat and your space's chat as one, YouTube premieres that play for everyone at the same moment with the video's comments, viewers counted on Twitch and in Parley, a watch party voice room, and Twitch subs, gift subs, Bits, VIP and mods turned into roles
+- **For streamers and communities**: up to 20 Twitch, YouTube and Kick streams per space in your order, switch between whoever is live; the stream big inside a channel with its chat and your space's chat as one, YouTube premieres that play for everyone at the same moment with the video's comments, viewers counted on Twitch and in GuildSpeak, a watch party voice room, and Twitch subs, gift subs, Bits, VIP and mods turned into roles
 - **Hot Seat**: viewers line up (free, as subs, or first in line with gift subs, Bits or channel points) to join the streamer's voice room for a few minutes, muted until the streamer lets them talk
-- **Live now**: see who from your spaces is streaming on Twitch, YouTube or Kick in a grid like Twitch, with title, category, viewers and time live, and watch right in Parley. YouTube videos open in Parley with likes and comments
+- **Live now**: see who from your spaces is streaming on Twitch, YouTube or Kick in a grid like Twitch, with title, category, viewers and time live, and watch right in GuildSpeak. YouTube videos open in GuildSpeak with likes and comments
 - **Stories** for your friends and spaces that disappear after a day, with link stickers to your stream or a video
 - **Hide my IP**: calls and shares go only through the encrypted relay
+- **Messages reach friends who were offline**: they wait encrypted in a small mailbox (only the people in the chat have the key) for up to 30 days. Files never go there, they still travel PC to PC at any size. One switch in Settings, Privacy
+- Voice quality lowers itself for one friend while their connection struggles and comes back when it recovers (Settings, Voice, can be switched off)
+- 16 gaming pet pictures to pick as your avatar
 - Themes, push to talk, global shortcuts, in-game overlay
 
 ## Licences
