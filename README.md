@@ -18,12 +18,12 @@ Voice rooms, screen sharing and chat for you and your friends. No account, no su
 - Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265; change quality and fps while you share
 - **Watch together**: paste a YouTube, Vimeo, Twitch clip or video link in a voice room and everyone sees the same moment, with a shared list and vote to skip
 - **Roles** made simple: Moderator or Admin in one click, colours, an emoji next to names, own groups in the member list, hidden and read-only channels
-- Short invite links that expire when you want, and **bring your Discord server's** channels and roles from a template link
+- Short invite links that expire when you want and **work even when you are offline**, friend requests that wait for your friend, and **bring your Discord server's** channels and roles from a template link
 - Drag people between voice rooms, and right-click the microphone or headphones for volume, live level and filters
 - Chat with GIFs, reactions, replies, threads, polls, files, voice messages and stickers, forwarding, saved messages and reminders, plus a soundboard
 - **Discover**: find public spaces by interest and tag, or scroll the For you reels and join in one click, no invite needed. Public profiles with an @handle: follow streamers and space owners and see their public stories
 - **Clips channels**: a channel of short videos shown as reels. Post clips now or plan them for later (they go out by themselves, even with your PC off), and show them on Discover, where For you learns what you actually watch
-- **On the web**: the whole app at [guildspeak.pages.dev](https://guildspeak.pages.dev), with chat, voice and screen sharing in the browser and nothing to install
+- **On the web**: the whole app at [guildspeak.pages.dev](https://guildspeak.pages.dev), with chat, voice and screen sharing in the browser and nothing to install. On a phone it has its own layout, one screen at a time
 - **One account on several devices**: link your browser or another PC in Settings, Devices. Friends see one person, and voice moves with you to whichever device you join from. Sign a lost device out from your main PC
 - **Community tools without bots**, all optional: welcome cards, rules to accept, AutoMod, role menus, levels with reward roles, your own commands plus !rank and !top, and timeout, warn and kick. Every PC in the space enforces them, even while you are offline
 - **Points and rewards**: earn points by chatting, being in voice and watching together, climb the leaderboard and unlock name paints, avatar frames, badges and profile backgrounds. Active spaces unlock fancy role colours
