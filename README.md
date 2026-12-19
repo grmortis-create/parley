@@ -12,6 +12,7 @@ Voice rooms, screen sharing and chat for you and your friends. No account, no su
 
 ## What is in it
 - A microphone that stays clean: GuildSpeak's own voice filter, trained against vaping, breathing, keyboards, mice and desk sounds, for about 1 % of one processor core. Plus noise gate and echo cancellation; DeepFilterNet, RNNoise, GTCRN, Speex and NVIDIA RTX are there too
+- **See what the filters do**: a before and after meter in Voice settings shows your microphone next to what friends get, so you see what each noise and echo filter takes out
 - **It can learn your noises**, if you want: record them once, press "That was noise", or let it keep learning. Off by default, and nothing leaves your PC
 - **Use GuildSpeak's clean microphone in Discord, OBS and games**: one switch, and GuildSpeak sets up the virtual cable if you have none
 - Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265; change quality and fps while you share
