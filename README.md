@@ -20,6 +20,9 @@ Voice rooms, screen sharing and chat for you and your friends. No account, no su
 - Short invite links that expire when you want, and **bring your Discord server's** channels and roles from a template link
 - Drag people between voice rooms, and right-click the microphone or headphones for volume, live level and filters
 - Chat with GIFs, reactions, replies, threads, polls, files, voice messages and stickers, forwarding, saved messages and reminders, plus a soundboard
+- **Community tools without bots**, all optional: welcome cards, rules to accept, AutoMod, role menus, levels with reward roles, your own commands plus !rank and !top, and timeout, warn and kick. Every PC in the space enforces them, even while you are offline
+- **Points and rewards**: earn points by chatting, being in voice and watching together, climb the leaderboard and unlock name paints, avatar frames, badges and profile backgrounds. Active spaces unlock fancy role colours
+- **Game activity**: friends see what you play ("VALORANT – 49m", with its icon) and what you listen to, in an Active now column. Your Steam, Twitch, Xbox, PlayStation, Riot and more as Connections on your profile
 - **Groups** for a few friends, **events** with reminders, rooms that open for each person who joins and vanish when empty, whisper, priority speakers and an AFK room
 - **For streamers and communities**: up to 20 Twitch, YouTube and Kick streams per space in your order, switch between whoever is live; the stream big inside a channel with its chat and your space's chat as one, YouTube premieres that play for everyone at the same moment with the video's comments, viewers counted on Twitch and in GuildSpeak, a watch party voice room, and Twitch subs, gift subs, Bits, VIP and mods turned into roles
 - **Hot Seat**: viewers line up (free, as subs, or first in line with gift subs, Bits or channel points) to join the streamer's voice room for a few minutes, muted until the streamer lets them talk
