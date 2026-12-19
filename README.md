@@ -22,7 +22,8 @@ Voice rooms, screen sharing and chat for you and your friends. No account, no su
 - Chat with GIFs, reactions, replies, threads, polls, files, voice messages and stickers, forwarding, saved messages and reminders, plus a soundboard
 - **Discover**: find public spaces by interest and tag, or scroll the For you reels and join in one click, no invite needed. Public profiles with an @handle: follow streamers and space owners and see their public stories
 - **Clips channels**: a channel of short videos shown as reels. Post clips now or plan them for later (they go out by themselves, even with your PC off), and show them on Discover, where For you learns what you actually watch
-- **On the web**: browse Discover at [guildspeak.pages.dev](https://guildspeak.pages.dev)
+- **On the web**: the whole app at [guildspeak.pages.dev](https://guildspeak.pages.dev), with chat, voice and screen sharing in the browser and nothing to install
+- **One account on several devices**: link your browser or another PC in Settings, Devices. Friends see one person, and voice moves with you to whichever device you join from. Sign a lost device out from your main PC
 - **Community tools without bots**, all optional: welcome cards, rules to accept, AutoMod, role menus, levels with reward roles, your own commands plus !rank and !top, and timeout, warn and kick. Every PC in the space enforces them, even while you are offline
 - **Points and rewards**: earn points by chatting, being in voice and watching together, climb the leaderboard and unlock name paints, avatar frames, badges and profile backgrounds. Active spaces unlock fancy role colours
 - **Game activity**: friends see what you play ("VALORANT – 49m", with its icon) and what you listen to, in an Active now column. Your Steam, Twitch, Xbox, PlayStation, Riot and more as Connections on your profile
