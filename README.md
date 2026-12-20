@@ -31,13 +31,13 @@ Voice rooms, screen sharing and chat for you and your friends. No account, no su
 - **Groups** for a few friends, **events** with reminders, rooms that open for each person who joins and vanish when empty, whisper, priority speakers and an AFK room
 - **For streamers and communities**: up to 20 Twitch, YouTube and Kick streams per space in your order, switch between whoever is live; the stream big inside a channel with its chat and your space's chat as one, YouTube premieres that play for everyone at the same moment with the video's comments, viewers counted on Twitch and in GuildSpeak, a watch party voice room, and Twitch subs, gift subs, Bits, VIP and mods turned into roles
 - **Hot Seat**: viewers line up (free, as subs, or first in line with gift subs, Bits or channel points) to join the streamer's voice room for a few minutes, muted until the streamer lets them talk
-- **Live now**: see who from your spaces is streaming on Twitch, YouTube or Kick in a grid like Twitch, with title, category, viewers and time live, and watch right in GuildSpeak. Connect Twitch to see the channels you follow there too, and to write in Twitch chat. YouTube videos open in GuildSpeak with likes and comments
+- **Live now**: see who from your spaces is streaming on Twitch, YouTube or Kick in a grid like Twitch, with title, category, viewers and time live, and watch right in GuildSpeak. Connect Twitch to see the channels you follow there too, and to write in Twitch chat. **Browse** every live Twitch stream by game, language and size, and save your searches. YouTube videos open in GuildSpeak with likes and comments
 - **Stories** for your friends and spaces that disappear after a day, with link stickers to your stream or a video
 - **Hide my IP**: calls and shares go only through the encrypted relay
 - **Messages reach friends who were offline**: they wait encrypted in a small mailbox (only the people in the chat have the key) for up to 30 days. Files never go there, they still travel PC to PC at any size. One switch in Settings, Privacy
 - Voice quality lowers itself for one friend while their connection struggles and comes back when it recovers (Settings, Voice, can be switched off)
 - 16 gaming pet pictures to pick as your avatar
-- Themes, push to talk, global shortcuts, in-game overlay
+- Themes, push to talk, global shortcuts (also to switch noise filters in a game), in-game overlay
 
 ## Licences
 This page holds the finished program. `native/` is the source of the screen capture helper, which contains FFmpeg, x264 and x265 and is therefore under the GPL. Everything else inside is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
