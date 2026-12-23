@@ -16,6 +16,7 @@ Voice rooms, screen sharing and chat for you and your friends. No account, no su
 - **It can learn your noises**, if you want: record them once, press "That was noise", or let it keep learning. Off by default, and nothing leaves your PC
 - **Use GuildSpeak's clean microphone in Discord, OBS and games**: one switch, and GuildSpeak sets up the virtual cable if you have none
 - Screen sharing up to your screen's full resolution and 120 fps with NVENC, Quick Sync, AMF, x264 or x265; change quality and fps while you share
+- The screen you watch goes on in a small window while you read a channel or your messages; one click brings you back. A private chat can stay open on the right, next to a server or a call
 - **Watch together**: paste a YouTube, Vimeo, Twitch clip or video link in a voice room and everyone sees the same moment, with a shared list and vote to skip
 - **Roles** made simple: Moderator or Admin in one click, colours, an emoji next to names, own groups in the member list, hidden and read-only channels
 - Short invite links that expire when you want and **work even when you are offline**, friend requests that wait for your friend, and **bring your Discord server's** channels and roles from a template link
