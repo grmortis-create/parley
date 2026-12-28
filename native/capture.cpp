@@ -7,7 +7,8 @@
 //   parley-capture mux <out.mp4> <h264|hevc|av1> <w> <h>     packets on stdin -> MP4, no re-encoding (used for clips)
 //   parley-capture stream --monitor <HMONITOR> | --window <HWND>  --encoders a,b,c  --height 1080 --fps 60
 //                         --bitrate 12000 --preset latency|balanced|quality --cursor 1 [--gop 10]
-// stdin while streaming:  "k" = key frame now, "b <kbps>" = new bitrate, "q" or EOF = quit
+// stdin while streaming:  "k" = key frame now, "b <kbps>" = new bitrate, "f <fps>" = new frame rate,
+//                          "h <height>" = new resolution, "q" or EOF = quit
 //
 // Packet: u32 payloadLen | u8 type | u8 flags | u16 reserved | i64 captureWallUs | u32 encodeUs | payload
 //   type 0 = JSON info, 1 = video access unit (Annex B / OBU; flags bit0 = key), 2 = JSON error or notice
@@ -287,6 +288,7 @@ static int probe() {
 
 static std::atomic<bool> g_key{true};
 static std::atomic<int> g_kbps{0};
+static std::atomic<int> g_fps{0}, g_height{0};
 
 static void sourceSize(const Opts &o, int &w, int &h) {
   RECT r{};
@@ -294,6 +296,9 @@ static void sourceSize(const Opts &o, int &w, int &h) {
     HWND wnd = (HWND)(uintptr_t)o.window;
     if (IsIconic(wnd)) ShowWindow(wnd, SW_SHOWNOACTIVATE);
     if (FAILED(DwmGetWindowAttribute(wnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(wnd, &r);
+    // The capture leaves the title bar and borders out; with their height counted, a black strip stays at the bottom.
+    RECT in{};
+    if (GetClientRect(wnd, &in) && in.right > 0 && in.bottom > 0) r = in;
   } else {
     MONITORINFO mi{};
     mi.cbSize = sizeof mi;
@@ -434,24 +439,29 @@ static void fatal(const std::string &message, const std::string &detail) {
   emitJson(2, "{\"fatal\":true,\"message\":\"" + jsonEsc(message) + "\",\"detail\":\"" + jsonEsc(detail).substr(0, 1500) + "\"}");
 }
 
-enum class End { Closed, NoPicture, CaptureLost, EncoderLost };
+enum class End { Closed, NoPicture, CaptureLost, EncoderLost, Resize };
 
-static int stream(const Opts &o) {
+static int stream(const Opts &first) {
   boostGpuPriority();
   timeBeginPeriod(1);
-  int sw, sh;
-  sourceSize(o, sw, sh);
-  double k = std::min({1.0, (double)o.height / sh, 4096.0 / sw});
-  int W = std::max(128, (int)(sw * k + 0.5)) & ~1, H = std::max(128, (int)(sh * k + 0.5)) & ~1;
-
-  char src[512];
-  std::string target = o.window ? "hwnd=" + std::to_string(o.window) : "hmonitor=" + std::to_string(o.monitor);
-  snprintf(src, sizeof src, "gfxcapture=%s:capture_cursor=%d:display_border=0:max_framerate=240:width=%d:height=%d:resize_mode=scale_aspect:scale_mode=%s", target.c_str(),
-           o.cursor, W, H, k < 0.999 ? "bicubic" : "point");
-  char dda[256];
-  snprintf(dda, sizeof dda, "ddagrab=output_idx=%d:draw_mouse=%d:framerate=%d:dup_frames=0,scale_d3d11=width=%d:height=%d", o.monitorIdx, o.cursor, o.fps, W, H);
-  std::vector<std::string> sources = {src};
-  if (!o.window) sources.push_back(dda);
+  Opts o = first;  // resolution and frame rate can change while streaming
+  int sw, sh, W, H;
+  std::vector<std::string> sources;
+  auto size = [&] {
+    sourceSize(o, sw, sh);
+    double k = std::min({1.0, (double)o.height / sh, 4096.0 / sw});
+    W = std::max(128, (int)(sw * k + 0.5)) & ~1;
+    H = std::max(128, (int)(sh * k + 0.5)) & ~1;
+    char src[512];
+    std::string target = o.window ? "hwnd=" + std::to_string(o.window) : "hmonitor=" + std::to_string(o.monitor);
+    snprintf(src, sizeof src, "gfxcapture=%s:capture_cursor=%d:display_border=0:max_framerate=240:width=%d:height=%d:resize_mode=scale_aspect:scale_mode=%s", target.c_str(),
+             o.cursor, W, H, k < 0.999 ? "bicubic" : "point");
+    char dda[256];
+    snprintf(dda, sizeof dda, "ddagrab=output_idx=%d:draw_mouse=%d:framerate=%d:dup_frames=0,scale_d3d11=width=%d:height=%d", o.monitorIdx, o.cursor, o.fps, W, H);
+    sources = {src};
+    if (!o.window) sources.push_back(dda);
+  };
+  size();
 
   std::vector<std::string> names;
   std::string errors;
@@ -468,6 +478,8 @@ static int stream(const Opts &o) {
     while (fgets(line, sizeof line, stdin)) {
       if (line[0] == 'k') g_key = true;
       else if (line[0] == 'b') g_kbps = std::max(200, atoi(line + 1));
+      else if (line[0] == 'f') g_fps = std::clamp(atoi(line + 1), 5, 240);
+      else if (line[0] == 'h') g_height = std::clamp(atoi(line + 1), 240, 4320);
       else if (line[0] == 'q') break;
     }
     ExitProcess(0);
@@ -554,6 +566,23 @@ static int stream(const Opts &o) {
         if (!key && (idle >= 12 || now - lastEnc < 60000)) continue;
         idle++;
       }
+      if (int h = g_height.exchange(0); h && h != o.height) {
+        o.height = h;
+        end = End::Resize;
+        break;
+      }
+      if (int f = g_fps.exchange(0); f && f != s.fps) {
+        o.fps = f;
+        // The older capture method has the rate built in; the newer one takes any rate.
+        if (s.source != 0) { end = End::Resize; break; }
+        if (reopen(f, kbps)) {
+          s.fps = f;
+          interval = 1000000 / f;
+          key = true;
+          infoSent = false;
+          late = timed = 0;
+        }
+      }
       nextDue = std::max(nextDue + interval, now - interval / 2);
       if (int want = g_kbps.exchange(0); want && want != kbps) {
         kbps = want;
@@ -614,6 +643,12 @@ static int stream(const Opts &o) {
     s.cap.reset();
     if (mm) AvRevertMmThreadCharacteristics(mm);
     if (end == End::Closed) { fatal("The shared window was closed.", ""); return 0; }
+    if (end == End::Resize) {
+      s.fps = o.fps;
+      size();
+      std::fill(bad.begin(), bad.end(), false);
+      continue;
+    }
     errors = s.used + "/" + s.path + ": " + (end == End::NoPicture ? "no picture in 5 seconds" : why) + "; ";
     emitJson(2, "{\"fatal\":false,\"message\":\"starting over: " + jsonEsc(errors) + "\"}");
     if (longRun) restarts = 0;
